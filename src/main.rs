@@ -1,12 +1,14 @@
 use crossterm::{event::{self, Event, KeyCode, KeyModifiers}, execute, terminal::{enable_raw_mode, EnterAlternateScreen}};
 use ratatui::{backend::CrosstermBackend, style::{Color, Style}, widgets::Block, layout::{Constraint, Direction, Layout}, Frame, Terminal};
-use std::{io, thread, time::Duration};
+use std::{io, time::Duration};
 
 mod screen_apps;
 mod terminal;
+mod dock;
 
 #[allow(unreachable_code)]
 fn main() -> io::Result<()> {
+    let mut dock = dock::Dock::new();
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
@@ -19,8 +21,9 @@ fn main() -> io::Result<()> {
 
     loop {
         terminal.draw(|f| {
-            draw(f, &mut term);
+            draw(f, &mut term, &mut dock);
         })?;
+
         if event::poll(Duration::from_millis(16))? {
             if let Event::Key(key) = event::read()? {
                 if key.modifiers.contains(KeyModifiers::CONTROL) {
@@ -49,18 +52,29 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-pub fn draw(f: &mut Frame, term: &mut terminal::EmbeddedTerminal) {
+pub fn draw(f: &mut Frame, term: &mut terminal::EmbeddedTerminal, dock: &mut dock::Dock) {
     f.render_widget(
         Block::default().style(Style::default().bg(Color::Rgb(0, 0, 0))),
         f.area(),
     );
+
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Percentage(35), // Left column (dock, telemetry, files)
-            Constraint::Percentage(65), // Right column (main terminal)
+            Constraint::Percentage(35),
+            Constraint::Percentage(65),
         ])
         .split(f.area());
 
+    let left_rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(4),
+            Constraint::Min(0),
+        ])
+        .split(cols[0]);
+
     term.draw(f, cols[1]);
+    dock.draw(f, left_rows[0]);
 }
+
