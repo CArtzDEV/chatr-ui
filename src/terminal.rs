@@ -1,5 +1,5 @@
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
-use ratatui::{layout::Rect, widgets::{Block, Borders}, Frame};
+use ratatui::{layout::Rect, style::{Color, Style}, widgets::{Block, Borders}, Frame};
 use std::{io::{Read, Write}, sync::{Arc, Mutex}, thread};
 use tui_term::{vt100, widget::PseudoTerminal};
 
@@ -52,7 +52,7 @@ impl EmbeddedTerminal {
         }
     }
 
-    pub fn draw(&mut self, f: &mut Frame, area: Rect) {
+    pub fn draw(&mut self, f: &mut Frame, area: Rect, focused: bool) {
         let rows = area.height.saturating_sub(2).max(1);
         let cols = area.width.saturating_sub(2).max(1);
 
@@ -61,8 +61,17 @@ impl EmbeddedTerminal {
                 p.screen_mut().set_size(rows, cols);
                 let _ = self.master.resize(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 });
             }
+            let border_color = if focused {
+                Color::Rgb(148, 244, 245)
+            } else {
+                Color::Rgb(80, 80, 80)
+            };
             let widget = PseudoTerminal::new(p.screen())
-                .block(Block::default().borders(Borders::ALL));
+                .block(
+                    Block::default()
+                        .borders(Borders::LEFT | Borders::RIGHT | Borders::BOTTOM)
+                        .border_style(Style::default().fg(border_color))
+                );
             f.render_widget(widget, area);
         }
     }
