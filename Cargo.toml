@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 ab_glyph = "0.2.33"
+chrono = "0.4.46"
 crossterm = "0.29.0"
 freedesktop-desktop-entry = "0.8.4"
 image = "0.25.10"
@@ -13,6 +14,8 @@ portable-pty = "0.9.0"
 ratatui = "0.30.2"
 ratatui-image = { version = "12.0.0", default-features = false, features = ["image-defaults", "crossterm"] }
 swayipc = "4.0.0"
+sysinfo = "0.40.5"
+tui-big-text = "0.8.10"
 tui-term = "0.3.4"
 
 [profile.dev.package."*"]

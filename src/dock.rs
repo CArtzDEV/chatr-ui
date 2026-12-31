@@ -1,4 +1,4 @@
-use ratatui::{layout::{Rect}, Frame};
+use ratatui::{layout::Rect, Frame};
 use ratatui_image::{picker::Picker, protocol::StatefulProtocol, Resize, StatefulImage};
 use std::collections::HashMap;
 use freedesktop_desktop_entry::{default_paths, get_languages_from_env, DesktopEntry, Iter};
@@ -12,14 +12,21 @@ pub struct Dock {
     apps: Vec<DesktopEntry>,
     locales: Vec<String>,
     selected: usize,
+    focused: bool,
 }
 
 impl Dock {
     pub fn new() -> Self {
         let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
-        Self { picker, buttons: Vec::new(), proto: None, scroll_x: 0.0, target_x: 0.0, apps: get_apps(), locales: get_languages_from_env(), selected: 0}
+        Self { picker, buttons: Vec::new(), proto: None, scroll_x: 0.0, target_x: 0.0, apps: get_apps(), locales: get_languages_from_env(), selected: 0, focused: false}
     }
-    pub fn draw(&mut self, f: &mut Frame, area: Rect) {
+    pub fn draw(&mut self, f: &mut Frame, area: Rect, focused: bool) {
+        if self.focused != focused {
+            self.focused = focused;
+            self.buttons.clear();
+            self.proto = None;
+        }
+
         if self.buttons.is_empty() && area.width > 0 && area.height > 0 && !self.apps.is_empty() { self.add_to_buttons(); }
         if !self.buttons.is_empty() { 
             let is_moving = (self.target_x - self.scroll_x).abs() >= 0.5;
@@ -47,7 +54,7 @@ impl Dock {
 
     fn add_to_buttons(&mut self) {
         for i in 0..self.apps.len() {
-            let path = if i == self.selected {
+            let path = if i == self.selected && self.focused {
                 match i {
                     x if x as i64 == -(self.target_x.round() as i64) / 404 => "assets/dock/button_left_selected.png",
                     x if x as i64 == (-(self.target_x.round() as i64) / 404) + 4 => "assets/dock/button_right_selected.png",
@@ -138,8 +145,6 @@ impl Dock {
         }
     }
 }
-
-
 
 fn get_apps() -> Vec<DesktopEntry> {
     let locales = get_languages_from_env();

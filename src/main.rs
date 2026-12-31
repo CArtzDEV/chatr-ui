@@ -1,70 +1,83 @@
 use crossterm::{event::{self, Event, KeyCode, KeyModifiers}, execute, terminal::{enable_raw_mode, EnterAlternateScreen}};
-use ratatui::{backend::CrosstermBackend, style::{Color, Style}, widgets::Block, layout::{Constraint, Direction, Layout}, Frame, Terminal};
+use ratatui::{backend::CrosstermBackend, style::{Color, Style}, widgets::Block, layout::{Constraint, Direction, Layout}, Terminal};
 use std::{io, time::Duration};
 
 mod screen_apps;
 mod terminal;
 mod dock;
+mod sys_left;
 
 #[allow(unreachable_code)]
 fn main() -> io::Result<()> {
     launch_chatr_ui()?;
+
     let mut dock = dock::Dock::new();
+    let mut sys_left = sys_left::SysLeft::new();
+
     enable_raw_mode()?;
+    
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
-
     print!("\x1b]11;#000000\x07");
-    let mut terminal = Terminal::new(CrosstermBackend::new(stdout))?;
-
+    let mut app = Terminal::new(CrosstermBackend::new(stdout))?;
     let mut term = terminal::EmbeddedTerminal::new(24, 80);
     screen_apps::spawn_workspace_manager();
 
     let mut terminal_focused = true; 
+    
     loop {
-        terminal.draw(|f| {
-            draw(f, &mut term, &mut dock, &mut terminal_focused);
+        app.draw(|f| {
+            f.render_widget( Block::default().style(Style::default().bg(Color::Rgb(0, 0, 0))), f.area(), );
+            let interface = Layout::default().direction(Direction::Horizontal).constraints([Constraint::Percentage(35),Constraint::Percentage(65)]).split(f.area());
+                let menu = Layout::default().direction(Direction::Vertical).constraints([Constraint::Length(3), Constraint::Min(0)]).split(interface[0]);
+                    dock.draw(f, menu[0], !terminal_focused);
+                    let systems = Layout::default().direction(Direction::Horizontal).constraints([Constraint::Percentage(50), Constraint::Percentage(50)]).split(menu[1]);
+                        sys_left.draw(f, systems[0]);
+                term.draw(f, interface[1], terminal_focused);
         })?;
-
-        if event::poll(Duration::from_millis(16))? {
-            if let Event::Key(key) = event::read()? {
-                if key.kind == crossterm::event::KeyEventKind::Release { continue; }
-                if key.code == KeyCode::F(1) { terminal_focused = !terminal_focused; continue; }
-                if key.modifiers.contains(KeyModifiers::CONTROL) {
-                    if let KeyCode::Char(c) = key.code {
-                        let byte = (c.to_ascii_lowercase() as u8).wrapping_sub(b'a' - 1);
-                        term.send_bytes(&[byte]);
-                        continue;
-                    }
-                }
-                if terminal_focused {
-                    match key.code {
-                        KeyCode::Char(c) => term.send_bytes(c.to_string().as_bytes()),
-                        KeyCode::Enter => term.send_bytes(b"\r"),
-                        KeyCode::Backspace => term.send_bytes(&[0x7f]),
-                        KeyCode::Tab => term.send_bytes(b"\t"),
-                        KeyCode::Esc => term.send_bytes(&[0x1b]),
-                        KeyCode::Up => term.send_bytes(b"\x1b[A"),
-                        KeyCode::Down => term.send_bytes(b"\x1b[B"),
-                        KeyCode::Right => term.send_bytes(b"\x1b[C"),
-                        KeyCode::Left => term.send_bytes(b"\x1b[D"),
-                        _ => {}
-                    }
-                } else {
-                    match key.code {
-                        KeyCode::Right => dock.scroll_right(), 
-                        KeyCode::Left => dock.scroll_left(),
-                        KeyCode::Enter => dock.launch_selected(),
-                        _ => {}
-                    }
-                }
-            }
-        }
+        keybinds(&mut term, &mut dock, &mut terminal_focused)?;
     }
 
     Ok(())
 }
 
+fn keybinds(term: &mut terminal::EmbeddedTerminal, dock: &mut dock::Dock, terminal_focused: &mut bool) -> io::Result<()> {
+    if event::poll(Duration::from_millis(16))? {
+        if let Event::Key(key) = event::read()? {
+            if key.kind == crossterm::event::KeyEventKind::Release { return Ok(()); }
+            if key.code == KeyCode::F(1) { *terminal_focused = !*terminal_focused; }
+            if key.modifiers.contains(KeyModifiers::CONTROL) {
+                if let KeyCode::Char(c) = key.code {
+                    let byte = (c.to_ascii_lowercase() as u8).wrapping_sub(b'a' - 1);
+                    term.send_bytes(&[byte]);
+                    return Ok(());
+                }
+            }
+            if *terminal_focused {
+                match key.code {
+                    KeyCode::Char(c) => term.send_bytes(c.to_string().as_bytes()),
+                    KeyCode::Enter => term.send_bytes(b"\r"),
+                    KeyCode::Backspace => term.send_bytes(&[0x7f]),
+                    KeyCode::Tab => term.send_bytes(b"\t"),
+                    KeyCode::Esc => term.send_bytes(&[0x1b]),
+                    KeyCode::Up => term.send_bytes(b"\x1b[A"),
+                    KeyCode::Down => term.send_bytes(b"\x1b[B"),
+                    KeyCode::Right => term.send_bytes(b"\x1b[C"),
+                    KeyCode::Left => term.send_bytes(b"\x1b[D"),
+                    _ => {}
+                }
+            } else {
+                match key.code {
+                    KeyCode::Right => dock.scroll_right(), 
+                    KeyCode::Left => dock.scroll_left(),
+                    KeyCode::Enter => dock.launch_selected(),
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(())
+}
 fn launch_chatr_ui() -> io::Result<()> {
     let exe = std::env::current_exe()?;
 
@@ -143,34 +156,3 @@ fn launch_chatr_ui() -> io::Result<()> {
 
     Ok(())
 }
-
-
-
-
-
-pub fn draw(f: &mut Frame, term: &mut terminal::EmbeddedTerminal, dock: &mut dock::Dock, terminal_focused: &mut bool) {
-    f.render_widget(
-        Block::default().style(Style::default().bg(Color::Rgb(0, 0, 0))),
-        f.area(),
-    );
-
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(35),
-            Constraint::Percentage(65),
-        ])
-        .split(f.area());
-
-    let left_rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(4),
-            Constraint::Min(0),
-        ])
-        .split(cols[0]);
-
-    term.draw(f, cols[1], *terminal_focused);
-    dock.draw(f, left_rows[0]);
-}
-
