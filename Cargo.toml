@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 ab_glyph = "0.2.33"
 chrono = "0.4.46"
+country-boundaries = "1.2.0"
 crossterm = "0.29.0"
 freedesktop-desktop-entry = "0.8.4"
 image = "0.25.10"

@@ -1,10 +1,11 @@
-use ratatui::{layout::Rect, Frame};
-use ratatui_image::{picker::Picker, protocol::StatefulProtocol, Resize, StatefulImage};
+use ratatui::{layout::{Rect, Constraint, Layout}, Frame};
+use ratatui_image::{picker::Picker, protocol::StatefulProtocol, StatefulImage};
 use std::collections::HashMap;
 use freedesktop_desktop_entry::{default_paths, get_languages_from_env, DesktopEntry, Iter};
 
 pub struct Dock {
     picker: Picker,
+    font_data: Vec<u8>,
     buttons: Vec<image::RgbImage>,
     proto: Option<StatefulProtocol>,
     scroll_x: f32,
@@ -18,7 +19,9 @@ pub struct Dock {
 impl Dock {
     pub fn new() -> Self {
         let picker = Picker::from_query_stdio().unwrap_or_else(|_| Picker::halfblocks());
-        Self { picker, buttons: Vec::new(), proto: None, scroll_x: 0.0, target_x: 0.0, apps: get_apps(), locales: get_languages_from_env(), selected: 0, focused: false}
+        let out = std::process::Command::new("fc-match").args(["-f", "%{file}"]).output().unwrap();
+        let font_data = std::fs::read(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
+        Self { picker, font_data, buttons: Vec::new(), proto: None, scroll_x: 0.0, target_x: 0.0, apps: get_apps(), locales: get_languages_from_env(), selected: 0, focused: false}
     }
     pub fn draw(&mut self, f: &mut Frame, area: Rect, focused: bool) {
         if self.focused != focused {
@@ -26,8 +29,10 @@ impl Dock {
             self.buttons.clear();
             self.proto = None;
         }
+        let h_pad = Layout::horizontal([Constraint::Length(1), Constraint::Min(0), Constraint::Length(1)]).split(area)[1];
+        let inner = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).split(h_pad)[0];
 
-        if self.buttons.is_empty() && area.width > 0 && area.height > 0 && !self.apps.is_empty() { self.add_to_buttons(); }
+        if self.buttons.is_empty() && inner.width > 0 && inner.height > 0 && !self.apps.is_empty() { self.add_to_buttons(inner); }
         if !self.buttons.is_empty() { 
             let is_moving = (self.target_x - self.scroll_x).abs() >= 0.5;
             if is_moving || self.proto.is_none() {
@@ -47,57 +52,25 @@ impl Dock {
                 self.proto = Some(self.picker.new_resize_protocol(image::DynamicImage::ImageRgb8(canvas)));
             }
             if let Some(proto) = &mut self.proto {
-                f.render_stateful_widget(StatefulImage::default().resize(Resize::Fit(Some(image::imageops::FilterType::Triangle))), area, proto);
+                f.render_stateful_widget(StatefulImage::default(), inner, proto);
             }
         }
     }
 
-    fn add_to_buttons(&mut self) {
+    fn add_to_buttons(&mut self, area: Rect) {
+        let font = ab_glyph::FontRef::try_from_slice(&self.font_data).unwrap();
+        let font_sz = self.picker.font_size();
+        let total_w = (area.width as u32 * font_sz.width as u32).max(5);
+        let btn_h = (area.height as u32 * font_sz.height as u32).max(1);
+        let btn_w = total_w / 5;
+        let first_vis = (-self.target_x.round() as i64) / (btn_w as i64);
+
         for i in 0..self.apps.len() {
-            let path = if i == self.selected && self.focused {
-                match i {
-                    x if x as i64 == -(self.target_x.round() as i64) / 404 => "assets/dock/button_left_selected.png",
-                    x if x as i64 == (-(self.target_x.round() as i64) / 404) + 4 => "assets/dock/button_right_selected.png",
-                    _ => "assets/dock/button_middle_selected.png",
-                }
-            } else {
-                match i {
-                    x if x as i64 == -(self.target_x.round() as i64) / 404 => "assets/dock/button_left.png",
-                    x if x as i64 == (-(self.target_x.round() as i64) / 404) + 4 => "assets/dock/button_right.png",
-                    _ => "assets/dock/button_middle.png",
-                }
-            };
-
-            let bytes = match path {
-                "assets/dock/button_left.png" => include_bytes!("../assets/dock/button_left.png").as_slice(),
-                "assets/dock/button_right.png" => include_bytes!("../assets/dock/button_right.png").as_slice(),
-                "assets/dock/button_middle.png" => include_bytes!("../assets/dock/button_middle.png").as_slice(),
-                "assets/dock/button_left_selected.png" => include_bytes!("../assets/dock/button_left_selected.png").as_slice(),
-                "assets/dock/button_right_selected.png" => include_bytes!("../assets/dock/button_right_selected.png").as_slice(),
-                _ => include_bytes!("../assets/dock/button_middle_selected.png").as_slice(),
-            };
-            let rgba_img = image::load_from_memory(bytes).expect("Failed to decode image").to_rgba8();
-            let (w, h) = rgba_img.dimensions();
-            let mut padded_rgba = image::RgbaImage::from_pixel(w + 4, h + 4, image::Rgba([0, 0, 0, 255]));
-            image::imageops::overlay(&mut padded_rgba, &rgba_img, 2, 2);
-            let mut padded = image::DynamicImage::ImageRgba8(padded_rgba).to_rgb8();
-
-            let output = std::process::Command::new("fc-match")
-                .args(["-f", "%{file}"])
-                .output()
-                .expect("fc-match failed");
-            let font_path = String::from_utf8_lossy(&output.stdout);
-            let font_data = std::fs::read(font_path.trim()).expect("Failed to read font");
-
-            let font = ab_glyph::FontRef::try_from_slice(&font_data).unwrap();
+            let slot = i as i64 - first_vis;
+            let sel = i == self.selected && self.focused;
             let name = self.apps[i].name(&self.locales).unwrap_or_default();
-            let scale = ab_glyph::PxScale::from((h as f32 * 0.45).max(12.0));
-            let (tw, th) = imageproc::drawing::text_size(scale, &font, &name);
-            let tx = ((padded.width() as i32 - tw as i32) / 2).max(4);
-            let ty = ((padded.height() as i32 - th as i32) / 2).max(0);
-            imageproc::drawing::draw_text_mut(&mut padded, image::Rgb([255, 255, 255]), tx, ty, scale, &font, &name);
-
-            self.buttons.push(padded);
+            let kind = match slot { 0 => 2, 4 => 0, _ => 1 };
+            self.buttons.push(render_button(btn_w, btn_h, kind, sel, &name, &font));
         }
     }
 
@@ -113,7 +86,6 @@ impl Dock {
             self.buttons.clear();
         }
     }
-
     pub fn scroll_right(&mut self) {
         if let Some(btn) = self.buttons.first() {
             let w = btn.width() as f32;
@@ -129,7 +101,6 @@ impl Dock {
             self.buttons.clear();
         }
     }
-
     pub fn launch_selected(&self) {
         if let Some(app) = self.apps.get(self.selected) {
             if let Ok(args) = app.parse_exec() {
@@ -146,6 +117,60 @@ impl Dock {
     }
 }
 
+fn render_button(w: u32, h: u32, kind: u8, selected: bool, name: &str, font: &ab_glyph::FontRef) -> image::RgbImage {
+    let mut img = image::RgbImage::from_pixel(w, h, image::Rgb([0, 0, 0]));
+    let slant = 8.0_f32;
+    let pad = 2.0_f32;
+    let top_y = pad;
+    let bot_y = (h - 1) as f32 - pad;
+    let span_y = (bot_y - top_y).max(1.0);
+
+    let x_left = |y: f32| match kind {
+        0 | 1 => pad + slant * ((y - top_y) / span_y),
+        _ => pad,
+    };
+    let x_right = |y: f32| match kind {
+        1 | 2 => (w - 1) as f32 - pad - slant * (1.0 - (y - top_y) / span_y),
+        _ => (w - 1) as f32 - pad,
+    };
+
+    if selected {
+        for y in (top_y as u32)..=(bot_y as u32) {
+            let yf = y as f32;
+            let dist = (yf - top_y).min(bot_y - yf);
+            let glow = (1.0 - dist / (span_y * 0.42)).clamp(0.0, 1.0).powf(2.0);
+            if glow > 0.01 {
+                let c = image::Rgb([(170.0 * glow) as u8, (215.0 * glow) as u8, (220.0 * glow) as u8]);
+                for x in (x_left(yf) as u32)..=(x_right(yf) as u32) {
+                    img.put_pixel(x, y, c);
+                }
+            }
+        }
+    }
+
+    let border = if selected { image::Rgb([200, 240, 245]) } else { image::Rgb([180, 195, 200]) };
+    for x in (x_left(top_y) as u32)..=(x_right(top_y) as u32) {
+        img.put_pixel(x, top_y as u32, border);
+    }
+    for x in (x_left(bot_y) as u32)..=(x_right(bot_y) as u32) {
+        img.put_pixel(x, bot_y as u32, border);
+    }
+    let tick = (span_y * 0.24) as u32;
+    for dy in 0..=tick {
+        for y in [top_y as u32 + dy, (bot_y as u32).saturating_sub(dy)] {
+            let yf = y as f32;
+            img.put_pixel(x_left(yf) as u32, y, border);
+            img.put_pixel(x_right(yf) as u32, y, border);
+        }
+    }
+
+    let scale = ab_glyph::PxScale::from((h as f32 * 0.42).max(12.0));
+    let (tw, th) = imageproc::drawing::text_size(scale, font, name);
+    let tx = ((w as i32 - tw as i32) / 2).max(10);
+    let ty = ((h as i32 - th as i32) / 2).max(0);
+    imageproc::drawing::draw_text_mut(&mut img, image::Rgb([230, 245, 248]), tx, ty, scale, font, name);
+    img
+}
 fn get_apps() -> Vec<DesktopEntry> {
     let locales = get_languages_from_env();
     let mut paths: Vec<std::path::PathBuf> = default_paths().collect();

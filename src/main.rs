@@ -6,6 +6,7 @@ mod screen_apps;
 mod terminal;
 mod dock;
 mod sys_left;
+mod sys_right;
 
 #[allow(unreachable_code)]
 fn main() -> io::Result<()> {
@@ -13,6 +14,7 @@ fn main() -> io::Result<()> {
 
     let mut dock = dock::Dock::new();
     let mut sys_left = sys_left::SysLeft::new();
+    let mut sys_right = sys_right::SysRight::new();
 
     enable_raw_mode()?;
     
@@ -33,6 +35,7 @@ fn main() -> io::Result<()> {
                     dock.draw(f, menu[0], !terminal_focused);
                     let systems = Layout::default().direction(Direction::Horizontal).constraints([Constraint::Percentage(50), Constraint::Percentage(50)]).split(menu[1]);
                         sys_left.draw(f, systems[0]);
+                        sys_right.draw(f, systems[1]);
                 term.draw(f, interface[1], terminal_focused);
         })?;
         keybinds(&mut term, &mut dock, &mut terminal_focused)?;
