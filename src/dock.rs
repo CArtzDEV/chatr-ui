@@ -73,7 +73,6 @@ impl Dock {
             self.buttons.push(render_button(btn_w, btn_h, kind, sel, &name, &font));
         }
     }
-
     pub fn scroll_left(&mut self) {
         if let Some(btn) = self.buttons.first() {
             let w = btn.width() as f32;

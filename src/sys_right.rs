@@ -133,7 +133,7 @@ impl SysRight {
         };
         let r2 = Layout::horizontal([Constraint::Min(0), Constraint::Length(iss_str.len() as u16)]).split(rows[2]);
         f.render_widget(Paragraph::new(Span::styled("ISS ORBIT LAT/LON", dim)), r2[0]);
-        f.render_widget(Paragraph::new(Span::styled(iss_str, Style::default().fg(Color::Rgb(110, 235, 140)).add_modifier(Modifier::BOLD))), r2[1]);
+        f.render_widget(Paragraph::new(Span::styled(iss_str, bright)), r2[1]);
 
         self.spin += 0.03;
         draw_globe(&self.picker, &self.boundaries, f, rows[3], self.spin, endpoint, iss);
@@ -161,7 +161,6 @@ impl SysRight {
 
         draw_traffic_graph(&self.picker, f, rows[2], &self.tx_hist, &self.rx_hist);
     }
-
 }
 
 fn refresh_net(networks: &mut Networks) -> (String, String, String) {
@@ -254,7 +253,7 @@ fn draw_globe(picker: &Picker, boundaries: &country_boundaries::CountryBoundarie
         if z > 0.0 {
             let epx = (cx + x * radius) as i32;
             let epy = (cy + y * radius) as i32;
-            put_dot(&mut img, epx - 1, epy - 1, 4, Rgb([110, 235, 245]));
+            put_dot(&mut img, epx - 1, epy - 1, 6, Rgb([190, 225, 230]));
         }
     }
 
@@ -268,7 +267,11 @@ fn draw_globe(picker: &Picker, boundaries: &country_boundaries::CountryBoundarie
     if sz > -0.2 {
         let spx = (cx + sx * radius * 1.18) as i32;
         let spy = (cy + sy * radius * 1.18) as i32;
-        put_dot(&mut img, spx, spy, 3, Rgb([110, 235, 140]));
+        put_dot(&mut img, spx, spy, 3, Rgb([190, 225, 230]));
+        put_dot(&mut img, spx + 3, spy + 5, 3, Rgb([190, 225, 230]));
+        put_dot(&mut img, spx - 5, spy + 3, 3, Rgb([190, 225, 230]));
+        put_dot(&mut img, spx + 5, spy - 3, 3, Rgb([190, 225, 230]));
+        put_dot(&mut img, spx - 3, spy - 5, 3, Rgb([190, 225, 230]));
     }
 
     let mut proto = picker.new_resize_protocol(image::DynamicImage::ImageRgb8(img));

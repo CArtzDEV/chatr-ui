@@ -3,15 +3,18 @@ version=1.0.0
 revision=1
 archs="x86_64"
 build_style=cargo
-depends="sway foot git github-cli helix"
+depends="sway foot git github-cli helix pipewire pipewire-pulse wireplumber mako xdg-desktop-portal xdg-desktop-portal-gtk udiskie brightnessctl curl greetd elogind dbus NetworkManager bluez tlp imv mpv cups wlr-randr swaylock cava fastfetch font-ibm-plex-ttf"
 short_desc="Barebones sci-fi HUD Wayland desktop shell"
 maintainer="CArtzDEV <cartzdev@gmail.com>"
 license="GPL-3.0-or-later"
 homepage="https://github.com/CArtzDEV/chatr-ui"
-distfiles="https://github.com/CArtzDEV/chatr-ui/archive/refs/tags/v${version}.tar.gz"
+distfiles="https://github.com/CArtzDEV/chatr-ui/archive/refs/tags/v${version}.tar.gz" 
 checksum=0000000000000000000000000000000000000000000000000000000000000000
 
 post_install() {
-	vinstall sway.conf 644 etc/chatr-ui
-	vinstall chatr-ui.desktop 644 usr/share/wayland-sessions
+	vinstall void/sway.conf 644 etc/chatr-ui
+	vinstall void/chatr-ui.desktop 644 usr/share/wayland-sessions
+	vinstall void/greetd.toml 644 etc/greetd config.toml
+	vinstall void/mimeapps.list 644 etc/xdg
+	vinstall void/chatr-update 440 etc/sudoers.d
 }

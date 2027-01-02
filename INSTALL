@@ -1,0 +1,9 @@
+case "$ACTION" in
+post)
+	for svc in dbus NetworkManager bluetoothd tlp greetd cupsd; do
+		[ -d "/etc/sv/$svc" ] && ln -sf "/etc/sv/$svc" "/var/service/$svc"
+	done
+	USER_1000=$(awk -F: '$3 == 1000 {print $1}' /etc/passwd)
+	[ -n "$USER_1000" ] && sed -i "s/user = \"CHANGE_ME\"/user = \"$USER_1000\"/" /etc/greetd/config.toml
+	;;
+esac

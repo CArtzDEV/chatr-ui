@@ -16,6 +16,7 @@ ratatui = "0.30.2"
 ratatui-image = { version = "12.0.0", default-features = false, features = ["image-defaults", "crossterm"] }
 swayipc = "4.0.0"
 sysinfo = "0.40.5"
+trash = "5.4.2"
 tui-big-text = "0.8.10"
 tui-term = "0.3.4"
 

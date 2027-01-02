@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=chatr-ui
+Comment=Barebones sci-fi HUD Wayland desktop shell
+Exec=dbus-run-session sway -c /etc/chatr-ui/sway.conf
+Type=Application
